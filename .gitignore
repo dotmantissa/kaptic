@@ -3,6 +3,7 @@ dist/
 coverage/
 .DS_Store
 .impeccable/
+.vercel/
 .env
 .env.*
 !.env.example

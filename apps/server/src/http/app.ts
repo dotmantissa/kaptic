@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import type { FastifyInstance, FastifyServerOptions } from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import { CoinGecko } from '../adapters/coingecko.js';
 import { openPostgres, openSqlite } from '../adapters/database.js';
@@ -17,8 +18,10 @@ import { registerLanding, registerPayer } from './pages.js';
 import { registerSettlement } from './settlement.js';
 import type { Settlement } from './settlement.js';
 
-export function createApp(config: Config, overrides: Partial<NegotiationDeps & { settlement: Settlement }> = {}) {
-  const app = Fastify({ bodyLimit: 16_384, requestTimeout: 40_000, trustProxy: ['127.0.0.1', '::1'] });
+export const serverOptions: FastifyServerOptions = { bodyLimit: 16_384, requestTimeout: 40_000, trustProxy: ['127.0.0.1', '::1'] };
+
+export function createApp(config: Config, overrides: Partial<NegotiationDeps & { settlement: Settlement; server: FastifyInstance }> = {}) {
+  const app = overrides.server ?? Fastify(serverOptions);
   const store = overrides.store ?? new Store(config.databaseUrl ? openPostgres(config.databaseUrl) : openSqlite(config.databasePath));
   const devnet = new PinnedRpc(config.devnetRpc, 'devnet');
   const deps: NegotiationDeps = {

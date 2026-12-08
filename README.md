@@ -9,7 +9,7 @@ Kaptic helps Solana freelancers decide how much of a token payout to ask for dir
 | Path | Responsibility |
 | --- | --- |
 | `apps/mobile` | Expo/React Native client from the official Solana Mobile Web3.js template. Imports Android text shares, stores the approval credential in SecureStore, and signs devnet transactions through Mobile Wallet Adapter. |
-| `apps/server` | Fastify and SQLite service for market evidence, split calculations, offers, immutable proposals, and settlement. Serves the static landing at `/` and a separate Wallet Standard payer client at `/p/:offerId`. |
+| `apps/server` | Fastify service backed by SQLite locally or PostgreSQL on Vercel. Serves market evidence, split calculations, negotiation and settlement APIs, the landing at `/`, and the Wallet Standard payer client at `/p/:offerId`. |
 
 The solver uses integer base units and decimal price coefficients. At each tested token quantity it computes the direct USDC needed to reach the estimated take-home target while honoring the direct-USDC floor. It rejects candidates that exceed the payer's cash or token cap or the original offer's marked value. Among feasible candidates, it selects the one requiring the least additional USDC, not a global optimum across unquoted sizes.
 
@@ -33,7 +33,7 @@ The landing in Chromium at `1440×960` and `390px` wide. These are web captures,
 
 ## Local Setup
 
-Use Node `22.16+` (see `.nvmrc`), npm, and, for native builds, JDK 17 and the Android SDK. Each app has its own lockfile.
+Use Node 22 (at least `22.16`; see `.nvmrc`), npm, and, for native builds, JDK 17 and the Android SDK. Each app has its own lockfile.
 
 ```sh
 cd apps/server
@@ -51,8 +51,11 @@ npm start
 | `MARKET_PAYOUT_MINT` | The exact supported Solana mainnet pricing mint |
 | `DEVNET_USDC_TEST_MINT`, `DEVNET_PAYOUT_TEST_MINT` | Distinct classic SPL devnet mints; use 6 decimals for test USDC and the mainnet payout mint's decimals for the test payout token |
 | `SOLANA_MAINNET_RPC_URL`, `SOLANA_DEVNET_RPC_URL` | Read-only mainnet pricing metadata and pinned devnet settlement RPC, respectively |
-| `PUBLIC_ORIGIN`, `DATABASE_PATH` | Public base origin for share links and persistent SQLite path |
+| `PUBLIC_ORIGIN` | Canonical HTTPS share origin; defaults to localhost locally and the project domain in Vercel production |
+| `DATABASE_URL`, `DATABASE_PATH` | PostgreSQL connection URL or, when unset, local SQLite file path |
 | `APK_DOWNLOAD_URL` | Optional direct, versioned public HTTPS `.apk` URL; omit until the exact artifact is verified |
+
+To run the same persistence tests against PostgreSQL, set `KAPTIC_TEST_DATABASE_URL` to a dedicated test database's direct connection URL before running `npm test`. These tests create and drop isolated schemas and use separate connections to check concurrency. Do not use the production connection for tests.
 
 From `apps/mobile`, install and check the Android app:
 
@@ -98,7 +101,18 @@ The test suite verifies synthetic negotiation and settlement cases. The walkthro
 
 ## Deployment And APK
 
-The Node service serves the landing, payer page, and JSON API at one origin. Keep SQLite on a persistent volume, terminate TLS at a reverse proxy, and use a production `.env` stored outside version control. From the repository root:
+The landing, payer page, and JSON API share one HTTPS origin. On Vercel, set the project root to `apps/server` for a Git import, or link and deploy from that directory with the Vercel CLI:
+
+```sh
+cd apps/server
+vercel link
+vercel env add DATABASE_URL --environment production --sensitive
+vercel deploy --prod
+```
+
+Paste a dedicated Neon database's pooled connection URL at the secret prompt. The server verifies TLS for remote PostgreSQL and creates its tables on first startup. Transactions serialize proposal freezing and receipt crediting across instances. SQLite is rejected on Vercel; setting `DATABASE_URL` does not migrate local data. Keep Vercel system environment variables enabled for share URL generation, or set `PUBLIC_ORIGIN` to the canonical HTTPS domain. Preview environments need a separate database secret. Without market credentials and the devnet mint mappings, the landing and liveness remain available but live quotes and payments do not.
+
+For single-instance self-hosting with SQLite, keep the file on a persistent volume, terminate TLS at a reverse proxy, and store production variables outside the repository. From the repository root:
 
 ```sh
 docker build -t kaptic-server apps/server
@@ -108,7 +122,7 @@ docker run --env-file /path/to/kaptic-production.env \
   -p 127.0.0.1:3000:3000 -v kaptic-data:/data kaptic-server
 ```
 
-Configure the TLS proxy for the same `PUBLIC_ORIGIN` before building the APK. With `EXPO_PUBLIC_KAPTIC_API_ORIGIN` set to that HTTPS origin, run `npm run prebuild:android -- --clean` in `apps/mobile`, then build and sign from `apps/mobile/android` for an ARM64 device. The Expo template's Gradle task can produce a **debug-signed** APK; do not publish it without re-signing with a securely stored release keystore. Use `apksigner` from Android Build Tools:
+Verify the public HTTPS origin before building the APK. With `EXPO_PUBLIC_KAPTIC_API_ORIGIN` set to that origin, run `npm run prebuild:android -- --clean` in `apps/mobile`, then build and sign from `apps/mobile/android` for an ARM64 device. The Expo template's Gradle task can produce a **debug-signed** APK; do not publish it without re-signing with a securely stored release keystore. Use `apksigner` from Android Build Tools:
 
 ```sh
 ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a
