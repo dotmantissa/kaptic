@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import { CoinGecko } from '../adapters/coingecko.js';
+import { DevnetSettlement } from '../adapters/devnet.js';
 import { Jupiter } from '../adapters/jupiter.js';
 import { ProviderError } from '../adapters/provider.js';
 import { PinnedRpc } from '../adapters/solana.js';
@@ -11,15 +12,19 @@ import { MarketEvaluation } from '../services/evaluate.js';
 import { HttpError } from './error.js';
 import { registerNegotiation } from './negotiation.js';
 import type { NegotiationDeps } from './negotiation.js';
+import { registerPayer } from './pages.js';
+import { registerSettlement } from './settlement.js';
+import type { Settlement } from './settlement.js';
 
-export function createApp(config: Config, overrides: Partial<NegotiationDeps> = {}) {
+export function createApp(config: Config, overrides: Partial<NegotiationDeps & { settlement: Settlement }> = {}) {
   const app = Fastify({ bodyLimit: 16_384, requestTimeout: 40_000, trustProxy: ['127.0.0.1', '::1'] });
   const store = overrides.store ?? new Store(config.databasePath);
+  const devnet = new PinnedRpc(config.devnetRpc, 'devnet');
   const deps: NegotiationDeps = {
     store,
     market: overrides.market ?? new MarketEvaluation(new CoinGecko(config.coinGeckoKey), new Jupiter(config.jupiterKey)),
     mainnet: overrides.mainnet ?? new PinnedRpc(config.mainnetRpc, 'mainnet'),
-    devnet: overrides.devnet ?? new PinnedRpc(config.devnetRpc, 'devnet'),
+    devnet: overrides.devnet ?? devnet,
     now: overrides.now ?? Date.now,
   };
   app.addHook('onClose', async () => { store.close(); });
@@ -55,9 +60,11 @@ export function createApp(config: Config, overrides: Partial<NegotiationDeps> = 
   });
 
   app.get('/healthz', async () => ({ status: 'ok' }));
+  registerPayer(app);
   app.register(async (api) => {
     await api.register(rateLimit, { global: false });
     await registerNegotiation(api, config, deps);
+    registerSettlement(api, store, overrides.settlement ?? new DevnetSettlement(devnet), deps.now);
   });
   return app;
 }

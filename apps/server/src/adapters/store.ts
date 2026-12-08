@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { OfferTerms } from '../domain/offer.js';
 import type { Invoice, InvoiceState, InvoiceTerms, Receipt } from '../domain/payment.js';
+import type { IssuedTransaction } from '../domain/settlement.js';
 import type { Evaluation } from '../services/evaluate.js';
 
 export type OfferRecord = { id: string; terms: OfferTerms; approvalHash: Uint8Array; createdAt: number };
@@ -39,6 +40,12 @@ export class Store {
         proposal_id TEXT NOT NULL UNIQUE REFERENCES proposals(id), reference TEXT NOT NULL UNIQUE,
         terms TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('ready', 'pending', 'paid', 'expired', 'needs_review')),
         signature TEXT UNIQUE, receipt TEXT, review_reason TEXT
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS issued_transactions (
+        invoice_id TEXT PRIMARY KEY REFERENCES invoices(id), transaction_b64 TEXT NOT NULL, last_valid_height INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS pending_transactions (
+        invoice_id TEXT PRIMARY KEY REFERENCES invoices(id), signed_b64 TEXT NOT NULL
       ) STRICT;
     `);
   }
@@ -99,5 +106,43 @@ export class Store {
     this.db.prepare(`INSERT INTO invoices (id, offer_id, proposal_id, reference, terms, state) VALUES (?, ?, ?, ?, ?, 'ready')`)
       .run(terms.id, terms.offerId, terms.proposalId, terms.reference, JSON.stringify(terms));
     return this.invoice(terms.id)!;
+  }
+
+  issued(id: string): IssuedTransaction | null {
+    const row = this.db.prepare('SELECT transaction_b64, last_valid_height FROM issued_transactions WHERE invoice_id = ?').get(id) as
+      { transaction_b64: string; last_valid_height: number } | undefined;
+    return row ? { transaction: row.transaction_b64, lastValidBlockHeight: row.last_valid_height } : null;
+  }
+
+  saveIssued(id: string, issued: IssuedTransaction) {
+    this.db.prepare('INSERT OR REPLACE INTO issued_transactions VALUES (?, ?, ?)')
+      .run(id, issued.transaction, issued.lastValidBlockHeight);
+  }
+
+  signatureInvoice(signature: string): string | null {
+    const row = this.db.prepare('SELECT id FROM invoices WHERE signature = ?').get(signature) as { id: string } | undefined;
+    return row?.id ?? null;
+  }
+
+  markPending(id: string, signature: string, signed: string) {
+    const result = this.db.prepare(`UPDATE invoices SET state = 'pending', signature = ? WHERE id = ? AND state = 'ready'`).run(signature, id);
+    if (result.changes === 1) this.db.prepare('INSERT INTO pending_transactions VALUES (?, ?)').run(id, signed);
+  }
+
+  signed(id: string): string | null {
+    const row = this.db.prepare('SELECT signed_b64 FROM pending_transactions WHERE invoice_id = ?').get(id) as { signed_b64: string } | undefined;
+    return row?.signed_b64 ?? null;
+  }
+
+  flagReview(id: string, reason: string) {
+    this.db.prepare(`UPDATE invoices SET state = CASE WHEN state = 'paid' THEN state ELSE 'needs_review' END, review_reason = ? WHERE id = ?`)
+      .run(reason, id);
+    this.db.prepare('DELETE FROM pending_transactions WHERE invoice_id = ?').run(id);
+  }
+
+  credit(id: string, receipt: Receipt) {
+    this.db.prepare(`UPDATE invoices SET state = 'paid', signature = ?, receipt = ?, review_reason = NULL WHERE id = ? AND state <> 'paid'`)
+      .run(receipt.signature, JSON.stringify(receipt), id);
+    this.db.prepare('DELETE FROM pending_transactions WHERE invoice_id = ?').run(id);
   }
 }

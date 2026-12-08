@@ -1,5 +1,6 @@
-import { TOKEN_PROGRAM_ID, unpackMint } from '@solana/spl-token';
+import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, unpackMint } from '@solana/spl-token';
 import { Connection, PublicKey } from '@solana/web3.js';
+import { MAINNET_USDC } from './coingecko.js';
 import { ProviderError } from './provider.js';
 
 export const GENESIS = {
@@ -41,13 +42,15 @@ export class PinnedRpc {
   async mintDecimals(address: string): Promise<number> {
     const rpc = await this.ready();
     const key = new PublicKey(address);
-    const missing = () => new ProviderError('missing_mint', `Expected an initialized classic SPL mint on ${this.cluster}.`);
+    const allowToken2022 = this.cluster === 'mainnet' && address !== MAINNET_USDC;
+    const missing = () => new ProviderError('missing_mint', `Expected an initialized ${allowToken2022 ? 'SPL' : 'classic SPL'} mint on ${this.cluster}.`);
     const info = await rpc.getAccountInfo(key).catch(() => {
       throw new ProviderError('rpc_unavailable', `The configured ${this.cluster} RPC could not read mint metadata.`);
     });
     if (!info) throw missing();
     try {
-      const mint = unpackMint(key, info, TOKEN_PROGRAM_ID);
+      const program = allowToken2022 && info.owner.equals(TOKEN_2022_PROGRAM_ID) ? TOKEN_2022_PROGRAM_ID : TOKEN_PROGRAM_ID;
+      const mint = unpackMint(key, info, program);
       if (!mint.isInitialized) throw missing();
       return mint.decimals;
     } catch { throw missing(); }
