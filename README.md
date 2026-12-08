@@ -28,8 +28,8 @@ The landing example is illustrative: `314 USDC + 30,000 tokens` delivers `14 USD
 
 The landing in Chromium at `1440×960` and `390px` wide. These are web captures, not evidence of an installed APK.
 
-<img src="docs/screenshots/landing-1440.webp" width="640" alt="Desktop landing showing the three example payout cards beside the Kaptic headline">
-<img src="docs/screenshots/landing-390.webp" width="195" alt="Narrow landing showing the headline first, then the payout example and coastal photo">
+<img src="docs/screenshots/landing-1440.webp" width="640" alt="Desktop landing with the headline and Android download next to an illustrated two-leg payout">
+<img src="docs/screenshots/landing-390.webp" width="195" alt="Narrow landing with the headline and Android download above the split illustration">
 
 ## Local Setup
 
@@ -138,5 +138,4 @@ Publish the version, size, and SHA-256 with the signed APK. Set `APK_DOWNLOAD_UR
 ## Credits
 
 - Market marks, pool data, and trade timestamps: [CoinGecko API](https://www.coingecko.com/en/api). Size-specific proceeds estimates: [Jupiter](https://dev.jup.ag/).
-- Landing photo: [Neist Point Lighthouse at sunset](https://commons.wikimedia.org/wiki/File:Isle_of_Skye_-_Neist_Point_Lighthouse_at_sunset_(50666980882).jpg) by Sanshiro Kubota, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/), resized, encoded as WebP, and cropped in the layout.
 - Instrument Sans and Instrument Serif use the SIL Open Font License 1.1. See the licenses bundled with `apps/server/landing` and `apps/mobile/assets/fonts`.

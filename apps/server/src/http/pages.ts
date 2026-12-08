@@ -6,8 +6,6 @@ const landingAssets = {
   'styles.css': ['text/css; charset=utf-8', new URL('../../landing/styles.css', import.meta.url)],
   'instrument-sans.woff2': ['font/woff2', new URL('../../landing/instrument-sans.woff2', import.meta.url)],
   'instrument-serif-italic.woff2': ['font/woff2', new URL('../../landing/instrument-serif-italic.woff2', import.meta.url)],
-  'neist-point-960.webp': ['image/webp', new URL('../../landing/neist-point-960.webp', import.meta.url)],
-  'neist-point-1920.webp': ['image/webp', new URL('../../landing/neist-point-1920.webp', import.meta.url)],
 } as const;
 
 export function registerLanding(app: FastifyInstance, apkDownloadUrl?: string) {

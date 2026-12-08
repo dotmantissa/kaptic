@@ -12,7 +12,8 @@ test('the landing has a static example and honest unpublished state independent 
   assert.match(landing.body, /Illustrative offer/);
   assert.match(landing.body, /314 USDC \+ 30,000 tokens/);
   assert.match(landing.body, /Android APK not published yet/);
-  assert.doesNotMatch(landing.body, /<script|class="download"/);
+  assert.match(landing.body, /class="split-art"/);
+  assert.doesNotMatch(landing.body, /<script|class="download"|Sanshiro Kubota|CC BY 2\.0/);
 
   const payer = await app.inject('/p/1234567890abcdefghijklmn');
   assert.equal(payer.statusCode, 200);
@@ -31,8 +32,6 @@ test('the configured APK is a direct anchor and landing assets are local and all
 
   for (const [asset, type] of [
     ['styles.css', 'text/css'],
-    ['neist-point-960.webp', 'image/webp'],
-    ['neist-point-1920.webp', 'image/webp'],
     ['instrument-sans.woff2', 'font/woff2'],
     ['instrument-serif-italic.woff2', 'font/woff2'],
   ]) {
@@ -41,5 +40,7 @@ test('the configured APK is a direct anchor and landing assets are local and all
     assert.ok(response.headers['content-type']?.startsWith(type));
     assert.ok(response.rawPayload.length > 0);
   }
+  assert.match((await app.inject('/assets/landing/styles.css')).body, /prefers-reduced-motion/);
+  assert.equal((await app.inject('/assets/landing/neist-point-960.webp')).statusCode, 404);
   assert.equal((await app.inject('/assets/landing/index.html')).statusCode, 404);
 });

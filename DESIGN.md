@@ -1,17 +1,16 @@
-# Kaptic Design Handoff
+# Kaptic Design
 
-Kaptic helps Solana freelancers decide how much of a token payout to ask for directly in USDC. Use the Coastal Cliffs reference for composition and type, not for product content. The [README](README.md#architecture) documents the payout rules, architecture, and release status.
+Kaptic helps Solana freelancers decide how much of a token payout to ask for directly in USDC. The [README](README.md#architecture) documents the payout rules, architecture, and release status.
 
 ## Shared Brand
 
-**Tideglass:** warm ivory and deep tidal petrol, with a citron accent for the one action or proposed USDC amount that matters most. Lilac identifies market estimates, always with an explicit label. The landing page is light and editorial; Android and the payer page use the same brand's dark surfaces with quieter decoration.
+**Tideglass:** warm ivory and deep tidal petrol, with a citron accent for the main action or proposed USDC amount. Lilac distinguishes estimates and the illustrative token leg, always with an explicit label. The landing alternates a dark editorial opening with a light process section. Android and the payer page use the same brand with quieter decoration.
 
 | Token | Hex | Use |
 | --- | --- | --- |
-| `canvas` | `#E8EEE4` | Light frame around the coastal photo |
-| `paper` | `#F8F8F0` | Right column on web; primary type on dark surfaces |
-| `night` | `#0B1518` | Web ink and dark app/payer canvas; ink on citron |
-| `panel` | `#112629` | Dark cards and glass tint |
+| `paper` | `#F8F8F0` | Light landing section and primary type on dark surfaces |
+| `night` | `#0B1518` | Dark web/app/payer canvas and ink on light or citron |
+| `panel` | `#112629` | Dark figure and app panels |
 | `raised` | `#19363A` | Dark inputs and nested panels |
 | `muted-day` | `#455B54` | Supporting text on ivory |
 | `muted-night` | `#AAC0B6` | Supporting text on dark |
@@ -21,38 +20,17 @@ Kaptic helps Solana freelancers decide how much of a token payout to ask for dir
 | `error-night` | `#FFB2A4` | Error text on dark, paired with a state and next action |
 | `focus-day` | `#257061` | Light-mode control outline and focus ring; use citron focus on dark |
 
-Copy these roles into CSS custom properties for the landing and payer pages and one theme module in the generated Android app. Don't introduce a token build pipeline for the MVP. Do not use citron text on ivory, or white text on citron. Solid reference pairs: ink on ivory **17.34:1**, supporting text on ivory **6.84:1**, ink on citron **15.26:1**, supporting text on `raised` **6.70:1**, lilac on `raised` **6.88:1**, and control outline on `raised` **3.64:1**. Recheck rendered states, especially text over the photo.
+Copy these roles into CSS custom properties for the landing and payer pages and one theme module in the Android app. Don't introduce a token build pipeline. Do not use citron text on ivory, or white text on citron. Solid reference pairs: ink on ivory **17.34:1**, supporting text on ivory **6.84:1**, ink on citron **15.26:1**, supporting text on `raised` **6.70:1**, lilac on `raised` **6.88:1**, and control outline on `raised` **3.64:1**. Recheck rendered labels, download and focus states.
 
-Use **Instrument Sans** for the wordmark, UI, and numbers. Use **Instrument Serif Italic** for the last hero line and the corner caption's second line, not for amounts or form labels. Use the sans font's 95% width on web only if the bundled font exposes that axis. Self-host licensed fonts with system fallbacks, and use tabular numerals for comparisons where supported. Keep the lowercase `kaptic` wordmark consistent.
+Use **Instrument Sans** for the wordmark, UI, and numbers. Use **Instrument Serif Italic** for editorial accents, not amounts or form labels. Self-host licensed fonts with system fallbacks, and use tabular numerals for comparisons where supported. Keep the lowercase `kaptic` wordmark consistent.
 
 ## Landing Page `/`
 
-### Copy and Content
+### Composition, Content and Motion
 
-| Element | Copy or content |
-| --- | --- |
-| Header | `kaptic` wordmark centered, without placeholder menu or profile buttons |
-| Headline | **Get paid** / **in more than** / *project tokens.* |
-| Lede | Share a token payout offer from chat. Set your USDC minimum and see whether a USDC + token split can meet it. |
-| Primary CTA | **Download Android APK** with a small dark arrow tile inside the link |
-| Supporting line | Android only · Devnet demo |
-| Photo caption | **Know your** / *take-home.* |
-
-Label the card stack **Illustrative offer**. The three cards show one decision in order, not a balance or a transaction history:
-
-1. **Original offer** (petrol-tinted glass): `100,000 tokens` · `$500 reference value`.
-2. **Your minimum** (solid dark petrol): `300 USDC directly` · `450 USDC estimated take-home target`.
-3. **Proposed split** (citron with petrol ink): `314 USDC + 30,000 tokens` · `14 USDC above your minimum`.
-
-The third card shows proposed payment legs, not a promise that the token leg will convert to cash. If the landing mentions the combined estimate, say **450 USDC estimated total if the token leg sells at the quoted proceeds**. The fixture assumes 136 USDC in token sale proceeds; no live quote, accepted deal, or completed payment is implied. Live data belongs in the product, not the hero. Drop the reference bank identity, banking claims, debit/invoice UI, fake navigation, and unrelated footer stats.
-
-### Composition and Media
-
-- At **1440×960**, use a `46% / 54%` grid with the photo on the left, an `8u` inset on the light frame, and a roughly `24u` panel radius. Treat `1u` as one CSS pixel at the reference size. One starting value is `--u: clamp(0.8px, min(0.069444vw, 0.104167svh), 1.1px)`. Use `min-height: 100svh` rather than locking the page height; the hero fits in one viewport at reference size and grows when content needs room.
-- Use a rights-cleared, self-hosted golden-hour clifftop meadow photo with the lighthouse visible above the sea. Use cover, centered by default and starting at `50% 32%` on narrower crops. Arrange the cards in the upper-middle of the panel with small offsets, keeping the lighthouse and all amounts visible. Put the large caption in the lower-left over a `night` scrim at 74% opacity or more behind the text. Use `panel` at 94% opacity for the single glass card, with a solid fallback. No remote video, animated scenery, or dust layer. Record the image provenance and font licenses; serve an optimized responsive still with intrinsic dimensions.
-- Center the right column's roughly `64u` headline and italic accent with tight leading, a short lede, and the CTA below it. Use a grid or flex layout to center the entire link; the hover state translates only vertically. Leave the Android/devnet line near the bottom. Use an outlined citron pill with at least a `48px` high hit area; the arrow tile is decorative, not a nested button.
-- Below `60rem`, put the copy, download, and platform note first, then stack the photo below. Keep that same reading order in the HTML at all sizes; the photo is decorative, but the example cards are real text in a labeled group. Reduce card overlap and allow text to wrap on narrow screens. Never crop essential text to fit the viewport.
-- Keep all content and the link usable without JavaScript. If time allows, add one short Web Animations entrance (about `700ms` total) for the header, headline lines, copy, and cards. No delayed reveal of the download. Use settled styles by default, remove finished effects, and skip entrance and hover lift for `prefers-reduced-motion`.
+- Keep the headline and Android action first in reading order. The opening pairs editorial type with one large **Illustrative offer** figure. Below `63rem`, stack the figure after the download. A light section explains share, set a floor, and review the split.
+- Keep the example numbers as HTML text: `100,000 tokens` at `$500` reference value, `300 USDC` minimum and `450 USDC` estimated target, then `314 USDC + 30,000 tokens` with `14 USDC` above the minimum. This shows proposed legs only, not live pricing, acceptance or payment.
+- Use original vector linework, not stock imagery. Trace the incoming offer into two legs, pulse the endpoints, and settle the result once on entry. Use citron for direct USDC and lilac for the token leg; labels distinguish both without color. Keep the download visible immediately and skip spatial motion for `prefers-reduced-motion`. No animation loop, parallax, or JavaScript dependency.
 
 ### Download States
 
@@ -60,7 +38,7 @@ Before publication, show **Android APK not published yet** as non-interactive te
 
 ### Bundled Media
 
-[Neist Point Lighthouse at sunset](https://commons.wikimedia.org/wiki/File:Isle_of_Skye_-_Neist_Point_Lighthouse_at_sunset_(50666980882).jpg) by Sanshiro Kubota ([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)) is resized, encoded as WebP, and cropped by the layout. The web fonts are local Latin WOFF2 subsets with OFL 1.1 notices in `apps/server/landing`. Android bundles Instrument Sans with its OFL in `apps/mobile/assets/fonts`.
+The decorative split diagram is inline SVG. The web fonts are local Latin WOFF2 subsets with OFL 1.1 notices in `apps/server/landing`. Android bundles Instrument Sans with its OFL in `apps/mobile/assets/fonts`.
 
 ## Android and Payer UI
 
@@ -77,7 +55,7 @@ Use explicit labels and recovery actions for loading, incomplete or stale data, 
 
 ## Build Acceptance
 
-- **Desktop:** At `1440×960`, the entire hero fits without clipping, the lighthouse stays visible, and the CTA stays centered at rest, hover, and focus. Cards, copy, and the download fit at desktop and tablet sizes without overlap obscuring information.
-- **Mobile web:** At `390×844` and `320px` wide, copy and download precede the photo, the layout has no horizontal overflow, and the labels and example amounts remain legible. Check narrow-window reflow at `200%` zoom, keyboard focus and activation, dark and light contrast (`4.5:1` for normal text and `3:1` for functional outlines), reduced motion, and JavaScript disabled.
+- **Desktop:** At `1440×960`, the full split figure and download fit without clipping or overlap. The trace settles into a legible static diagram.
+- **Mobile web:** At `390×844` and `320px` wide, copy and download precede the figure, the layout has no horizontal overflow, and the labels and amounts remain legible. Check narrow-window reflow, keyboard focus and activation, reduced motion, and JavaScript disabled.
 - **Android:** On a small Android device or emulator with large text and TalkBack, walk from imported offer to verified devnet receipt and a genuine refusal. The UI distinguishes direct USDC, token amounts, and quoted estimates; the labels still work without color.
 - **Distribution:** On Android Chrome while signed out, download from the landing CTA, install the exact signed APK on a clean supported device, and open it. Check that the README links to the same artifact and that the payer route still opens the payment review independently.
