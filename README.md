@@ -4,11 +4,22 @@ Kaptic helps Solana freelancers decide how much of a token payout to ask for dir
 
 **Devnet demo.** Market prices describe mainnet tokens; settlement uses explicitly mapped devnet test mints. Kaptic does not execute swaps or move mainnet funds. A public signed Android APK and hosted demo are not published yet.
 
+## Architecture
+
+| Path | Responsibility |
+| --- | --- |
+| `apps/mobile` | Expo/React Native client from the official Solana Mobile Web3.js template. Imports Android text shares, stores the approval credential in SecureStore, and signs devnet transactions through Mobile Wallet Adapter. |
+| `apps/server` | Fastify and SQLite service for market evidence, split calculations, offers, immutable proposals, and settlement. Serves the static landing at `/` and a separate Wallet Standard payer client at `/p/:offerId`. |
+
+The solver uses integer base units and decimal price coefficients. At each tested token quantity it computes the direct USDC needed to reach the estimated take-home target while honoring the direct-USDC floor. It rejects candidates that exceed the payer's cash or token cap or the original offer's marked value. Among feasible candidates, it selects the one requiring the least additional USDC, not a global optimum across unquoted sizes.
+
+`POST /offers` returns a public review link and a separate approval credential. The server stores the credential's digest; sharing the link does not grant approval. Approval freezes one proposal into an invoice. The server records the signed transaction before relaying it and checks the confirmed devnet transaction against the invoice: payer, recipient, mints, exact transfer amounts, and reference. A retry relays the same signed transaction rather than issuing a second payment.
+
 ## How It Works
 
 1. The recipient shares or pastes a message with an exact `Mint:` and `Quantity:`, sets a direct-USDC floor and a combined take-home target, and creates an offer.
 2. The payer opens `/p/:offerId` in Android Chrome with a compatible wallet, connects on devnet, and enters their own caps. No Kaptic installation is needed. The Android app also supports this payer flow for a local demo.
-3. CoinGecko API supplies token and USDC marks, pool evidence, and recent trades. Jupiter supplies quote-only estimates at the tested sizes. Kaptic rejects stale evidence and estimates that do not fit the caps; it does not treat a missing route as zero proceeds.
+3. CoinGecko API supplies token and USDC marks, pool evidence, and recent trades. Jupiter supplies conservative, quote-only estimates at the tested sizes. Stale evidence or a missing route never counts as zero proceeds.
 4. The recipient reviews and approves one immutable mixed proposal. Solana Mobile Wallet Adapter signs a transaction for the exact test legs. Kaptic reports **Paid** only after devnet RPC confirms both transfers and the invoice reference.
 
 The landing example is illustrative: `314 USDC + 30,000 tokens` delivers `14 USDC` more than the requested `300 USDC` directly. The token leg must still be sold to realize its quoted proceeds. It is not a live quote or a reported customer result.
@@ -22,7 +33,7 @@ The landing in Chromium at `1440×960` and `390px` wide. These are web captures,
 
 ## Local Setup
 
-Use Node `22.16+` (see `.nvmrc`), npm, and, for native builds, JDK 17 and the Android SDK. The Expo app is based on the official Solana Mobile Expo Web3.js template.
+Use Node `22.16+` (see `.nvmrc`), npm, and, for native builds, JDK 17 and the Android SDK. Each app has its own lockfile.
 
 ```sh
 cd apps/server
@@ -43,7 +54,7 @@ npm start
 | `PUBLIC_ORIGIN`, `DATABASE_PATH` | Public base origin for share links and persistent SQLite path |
 | `APK_DOWNLOAD_URL` | Optional direct, versioned public HTTPS `.apk` URL; omit until the exact artifact is verified |
 
-From `apps/mobile`, install and check the official-template app:
+From `apps/mobile`, install and check the Android app:
 
 ```sh
 npm ci
@@ -59,6 +70,8 @@ Configure `EXPO_PUBLIC_KAPTIC_API_ORIGIN` from `apps/mobile/.env.example`. This 
 
 ## Devnet Walkthrough
 
+The test suite verifies synthetic negotiation and settlement cases. The walkthrough below requires configured live providers and devnet wallets; device and browser signing have not yet been verified on Android.
+
 - Use two distinct disposable devnet wallets with Mobile Wallet Adapter support. Initialize both wallets' associated token accounts for both classic SPL test mints. Give the payer enough test tokens for both legs and devnet SOL for fees. Never reuse production keys.
 - Share an offer message with `Mint: <configured mainnet mint>` and `Quantity: <exact amount>` on separate lines, or paste it into the app. Confirm the mint and quantity, check the market evidence, and create the offer from the recipient wallet.
 - Open the share link in Android Chrome, propose from the payer wallet, and refresh and approve the proposal in Kaptic. Sign from the payer page and check the confirmed receipt on devnet. Repeat in the native app with a **different** offer and invoice; do not pay the same invoice twice.
@@ -66,7 +79,7 @@ Configure `EXPO_PUBLIC_KAPTIC_API_ORIGIN` from `apps/mobile/.env.example`. This 
 
 ## Deployment And APK
 
-The Node service serves the landing, payer page, and JSON API at one origin. Keep SQLite on a persistent volume, terminate TLS at a reverse proxy, and use a production `.env` stored outside version control. To prepare a container:
+The Node service serves the landing, payer page, and JSON API at one origin. Keep SQLite on a persistent volume, terminate TLS at a reverse proxy, and use a production `.env` stored outside version control. From the repository root:
 
 ```sh
 docker build -t kaptic-server apps/server

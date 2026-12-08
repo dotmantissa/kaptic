@@ -1,6 +1,6 @@
 # Kaptic Design Handoff
 
-Kaptic helps Solana freelancers decide how much of a token payout to ask for directly in USDC. Use the Coastal Cliffs reference for composition and type, not for product content. [Product context](PRODUCT.md) explains the payout rules and [the README](README.md) tracks release readiness.
+Kaptic helps Solana freelancers decide how much of a token payout to ask for directly in USDC. Use the Coastal Cliffs reference for composition and type, not for product content. The [README](README.md#architecture) documents the payout rules, architecture, and release status.
 
 ## Shared Brand
 
