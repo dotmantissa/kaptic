@@ -2,7 +2,7 @@
 
 Kaptic helps Solana freelancers decide how much of a token payout to ask for directly in USDC. Share an offer from chat into the Android app, set your minimum, and send the payer a review link. Kaptic proposes the smallest **tested** direct-USDC amount that meets both sides' limits, or explains why it cannot recommend a split.
 
-**Devnet demo.** Market prices describe mainnet tokens; settlement uses explicitly mapped devnet test mints. Kaptic does not execute swaps or move mainnet funds. A public signed Android APK and hosted demo are not published yet.
+**Devnet demo.** The landing, payer page, and API are hosted at [kaptic.vercel.app](https://kaptic.vercel.app) with Neon PostgreSQL. Live quotes and devnet payments still require provider credentials and test mint mappings. Kaptic does not execute swaps or move mainnet funds. A signed Android APK has not been published.
 
 ## Architecture
 
