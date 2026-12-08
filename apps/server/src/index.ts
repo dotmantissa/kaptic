@@ -2,8 +2,9 @@ import { readConfig } from './config.js';
 import { createApp } from './http/app.js';
 
 async function main() {
+  process.umask(0o077);
   const config = readConfig();
-  const app = createApp();
+  const app = createApp(config);
   const address = await app.listen({ host: config.host, port: config.port });
   console.info(`Kaptic listening on ${address}`);
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {

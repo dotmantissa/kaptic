@@ -1,13 +1,28 @@
 import Fastify from 'fastify';
+import rateLimit from '@fastify/rate-limit';
+import { CoinGecko } from '../adapters/coingecko.js';
+import { Jupiter } from '../adapters/jupiter.js';
+import { ProviderError } from '../adapters/provider.js';
+import { PinnedRpc } from '../adapters/solana.js';
+import { Store } from '../adapters/store.js';
+import type { Config } from '../config.js';
+import { AmountError } from '../domain/amount.js';
+import { MarketEvaluation } from '../services/evaluate.js';
+import { HttpError } from './error.js';
+import { registerNegotiation } from './negotiation.js';
+import type { NegotiationDeps } from './negotiation.js';
 
-export class HttpError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) {
-    super(message);
-  }
-}
-
-export function createApp() {
-  const app = Fastify({ bodyLimit: 16_384, requestTimeout: 20_000 });
+export function createApp(config: Config, overrides: Partial<NegotiationDeps> = {}) {
+  const app = Fastify({ bodyLimit: 16_384, requestTimeout: 40_000, trustProxy: ['127.0.0.1', '::1'] });
+  const store = overrides.store ?? new Store(config.databasePath);
+  const deps: NegotiationDeps = {
+    store,
+    market: overrides.market ?? new MarketEvaluation(new CoinGecko(config.coinGeckoKey), new Jupiter(config.jupiterKey)),
+    mainnet: overrides.mainnet ?? new PinnedRpc(config.mainnetRpc, 'mainnet'),
+    devnet: overrides.devnet ?? new PinnedRpc(config.devnetRpc, 'devnet'),
+    now: overrides.now ?? Date.now,
+  };
+  app.addHook('onClose', async () => { store.close(); });
   app.addHook('onRequest', async (_request, reply) => {
     reply.headers({
       'cache-control': 'no-store',
@@ -21,14 +36,28 @@ export function createApp() {
     if (error instanceof HttpError) {
       return reply.code(error.status).send({ error: { code: error.code, message: error.message } });
     }
+    if (error instanceof AmountError) {
+      return reply.code(400).send({ error: { code: 'invalid_amount', message: error.message } });
+    }
+    if (error instanceof ProviderError) {
+      const status = error.code === 'rate_limited' ? 429
+        : ['missing_price', 'invalid_price', 'no_pool', 'stale_trade', 'missing_mint'].includes(error.code) ? 422
+          : error.code === 'evaluation_stale' ? 409 : 503;
+      return reply.code(status).send({ error: { code: error.code, message: error.message } });
+    }
     const status = error && typeof error === 'object' && 'statusCode' in error &&
       typeof error.statusCode === 'number' ? error.statusCode : 500;
     if (status >= 400 && status < 500) {
+      if (status === 429) return reply.code(429).send({ error: { code: 'rate_limited', message: 'Too many requests. Try again shortly.' } });
       return reply.code(status).send({ error: { code: 'request_rejected', message: 'The request could not be accepted.' } });
     }
     return reply.code(500).send({ error: { code: 'internal_error', message: 'The service could not complete the request.' } });
   });
 
   app.get('/healthz', async () => ({ status: 'ok' }));
+  app.register(async (api) => {
+    await api.register(rateLimit, { global: false });
+    await registerNegotiation(api, config, deps);
+  });
   return app;
 }

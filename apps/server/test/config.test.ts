@@ -11,7 +11,7 @@ test('the public origin and download URL must not carry credentials or redirects
 });
 
 test('liveness does not depend on a market data key or RPC', async (context) => {
-  const app = createApp();
+  const app = createApp(readConfig({ DATABASE_PATH: ':memory:' }));
   context.after(() => app.close());
   const response = await app.inject('/healthz');
   assert.equal(response.statusCode, 200);
