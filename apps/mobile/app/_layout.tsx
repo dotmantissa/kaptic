@@ -1,15 +1,20 @@
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import 'react-native-reanimated'
-import { AppProviders } from '@/components/app-providers'
+import { MobileWalletProvider } from '@wallet-ui/react-native-web3js'
+import { useFonts } from 'expo-font'
+import { publicOrigin } from '@/src/api'
+import { theme } from '@/src/theme'
 
 export default function RootLayout() {
+  useFonts({ InstrumentSans: require('../assets/fonts/instrument-sans.ttf') })
   return (
-    <AppProviders>
-      <Stack>
-        <Stack.Screen name="index" options={{ headerShown: false }} />
-      </Stack>
-      <StatusBar style="auto" />
-    </AppProviders>
+    <MobileWalletProvider
+      chain="solana:devnet"
+      endpoint="https://api.devnet.solana.com"
+      identity={{ name: 'Kaptic', uri: publicOrigin?.startsWith('https:') ? publicOrigin : undefined }}
+    >
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.night } }} />
+      <StatusBar style="light" />
+    </MobileWalletProvider>
   )
 }
