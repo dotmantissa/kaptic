@@ -2,10 +2,9 @@ import { readFile } from 'node:fs/promises';
 import type { FastifyInstance } from 'fastify';
 import { idParam } from './input.js';
 
-const landingAssets = {
-  'styles.css': ['text/css; charset=utf-8', new URL('../../landing/styles.css', import.meta.url)],
-  'instrument-sans.woff2': ['font/woff2', new URL('../../landing/instrument-sans.woff2', import.meta.url)],
-  'instrument-serif-italic.woff2': ['font/woff2', new URL('../../landing/instrument-serif-italic.woff2', import.meta.url)],
+const landingFonts = {
+  'instrument-sans.woff2': new URL('../../landing/instrument-sans.woff2', import.meta.url),
+  'instrument-serif-italic.woff2': new URL('../../landing/instrument-serif-italic.woff2', import.meta.url),
 } as const;
 
 export function registerLanding(app: FastifyInstance, apkDownloadUrl?: string) {
@@ -18,9 +17,12 @@ export function registerLanding(app: FastifyInstance, apkDownloadUrl?: string) {
     return reply.header('content-security-policy', "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
       .type('text/html; charset=utf-8').send(page);
   });
-  for (const [asset, [type, file]] of Object.entries(landingAssets)) {
+  app.get('/assets/landing/tideglass.css', async (_request, reply) => reply
+    .header('cache-control', 'no-store').type('text/css; charset=utf-8')
+    .send(await readFile(new URL('../../landing/tideglass.css', import.meta.url))));
+  for (const [asset, file] of Object.entries(landingFonts)) {
     app.get(`/assets/landing/${asset}`, async (_request, reply) => reply
-      .header('cache-control', 'public, max-age=3600').type(type).send(await readFile(file)));
+      .header('cache-control', 'public, max-age=3600').type('font/woff2').send(await readFile(file)));
   }
 }
 
