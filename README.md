@@ -2,7 +2,9 @@
 
 Kaptic helps Solana freelancers decide how much of a token payout to ask for directly in USDC. Share an offer from chat into the Android app, set your minimum, and send the payer a review link. Kaptic proposes the smallest **tested** direct-USDC amount that meets both sides' limits, or explains why it cannot recommend a split.
 
-**Devnet demo.** The landing, payer page, and API are hosted at [kaptic.vercel.app](https://kaptic.vercel.app) with Neon PostgreSQL. Live quotes and devnet payments still require provider credentials and test mint mappings. Kaptic does not execute swaps or move mainnet funds. A signed Android APK has not been published.
+**Devnet demo.** The landing, payer page, and API are hosted at [kaptic.vercel.app](https://kaptic.vercel.app) with Neon PostgreSQL. Live quotes and devnet payments still require provider credentials and test mint mappings. Kaptic does not execute swaps or move mainnet funds.
+
+**[Download the signed Android APK](https://github.com/dotmantissa/kaptic/releases/download/v0.1.0-preview.1/kaptic-v0.1.0-preview.1.apk)** (`v0.1.0-preview.1`, Android 7.0+, ARM64 and x86_64). The [prerelease notes](https://github.com/dotmantissa/kaptic/releases/tag/v0.1.0-preview.1) include the SHA-256 checksum. The published build launched and imported Android text shares without Metro on an Android 11 x86_64 emulator. If Android reports a signature conflict with a debug build, uninstall that build first; this clears its local app data.
 
 ## Architecture
 
@@ -122,18 +124,20 @@ docker run --env-file /path/to/kaptic-production.env \
   -p 127.0.0.1:3000:3000 -v kaptic-data:/data kaptic-server
 ```
 
-Verify the public HTTPS origin before building the APK. With `EXPO_PUBLIC_KAPTIC_API_ORIGIN` set to that origin, run `npm run prebuild:android -- --clean` in `apps/mobile`, then build and sign from `apps/mobile/android` for an ARM64 device. The Expo template's Gradle task can produce a **debug-signed** APK; do not publish it without re-signing with a securely stored release keystore. Use `apksigner` from Android Build Tools:
+Verify the public HTTPS origin before building the APK. Export `EXPO_PUBLIC_KAPTIC_API_ORIGIN` with that origin, run `npm run prebuild:android -- --clean` in `apps/mobile`, then build and sign from `apps/mobile/android`. The Expo template's Gradle task can produce a **debug-signed** APK; do not publish it without re-signing with a securely stored release keystore. Use a recent Android Build Tools release:
 
 ```sh
-./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a
-apksigner sign --ks "$KAPTIC_KEYSTORE" --out kaptic-v0.1.0.apk \
-  app/build/outputs/apk/release/app-release.apk
-apksigner verify --print-certs kaptic-v0.1.0.apk
+EXPO_NO_DOTENV=1 ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64
+zipalign -P 16 -f 4 app/build/outputs/apk/release/app-release.apk kaptic-aligned.apk
+apksigner sign --ks "$KAPTIC_KEYSTORE" --out kaptic-release.apk kaptic-aligned.apk
+apksigner verify --print-certs kaptic-release.apk
+zipalign -c -P 16 4 kaptic-release.apk
+sha256sum kaptic-release.apk
 ```
 
 The APK and keystore do not belong in Git.
 
-Publish the version, size, and SHA-256 with the signed APK. Set `APK_DOWNLOAD_URL` and link the same asset here only after verifying signed-out download, installation, and opening the exact build on Android Chrome. Android may prompt the tester to allow installs from that browser. The landing remains in its unpublished state until then; the payer link is independent of the download.
+Publish the version, size, and SHA-256 with the signed APK. Set `APK_DOWNLOAD_URL` and link the same asset here only after checking signed-out delivery, comparing the uploaded digest, and installing and opening the build on Android. Android may prompt the tester to allow installs from the browser. Without the variable, the landing shows an unpublished state; the payer link is independent of the download.
 
 ## Credits
 
