@@ -6,7 +6,9 @@ import { publicOrigin } from '@/src/api'
 import { theme } from '@/src/theme'
 
 export default function RootLayout() {
-  useFonts({ InstrumentSans: require('../assets/fonts/instrument-sans.ttf') })
+  const [fontsLoaded, fontError] = useFonts({ InstrumentSans: require('../assets/fonts/instrument-sans.ttf') })
+  if (!fontsLoaded && !fontError) return null
+
   return (
     <MobileWalletProvider
       chain="solana:devnet"
