@@ -11,7 +11,8 @@
     "build": "tsc -p tsconfig.json && npm run build:payer",
     "build:payer": "esbuild payer/main.ts --bundle --minify --format=esm --target=chrome108 --outfile=dist/payer/payer.js",
     "start": "node --env-file-if-exists=.env dist/index.js",
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test test/*.test.ts",
+    "qa:mobile": "tsx test/fixtures/mobile.ts"
   },
   "dependencies": {
     "@fastify/rate-limit": "^10.3.0",

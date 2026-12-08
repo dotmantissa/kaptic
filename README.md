@@ -68,6 +68,25 @@ npm run export:android
 
 Configure `EXPO_PUBLIC_KAPTIC_API_ORIGIN` from `apps/mobile/.env.example`. This is a public URL, not a place for secrets. Use the same HTTPS origin as the server for browser wallet and release tests. For a native development build against the local server, `adb reverse tcp:3000 tcp:3000` and `http://127.0.0.1:3000` let a connected device reach the server; browser wallet tests still require HTTPS. Run `npm run android` to build, install, and start Metro for a connected Android device or emulator.
 
+### Synthetic Android QA
+
+Use an ABI-matched debug build on a connected Android device or emulator to exercise share intake, market preview, and split review without provider keys. On an x86_64 emulator, build for x86_64: an ARM64-only APK can install through translation but fail to load React Native at startup. Start the fixture server from the repository root:
+
+```sh
+cd apps/server
+npm run qa:mobile
+```
+
+From the repository root in another terminal:
+
+```sh
+adb reverse tcp:43193 tcp:43193
+cd apps/mobile
+EXPO_PUBLIC_KAPTIC_API_ORIGIN=http://127.0.0.1:43193 npm run android
+```
+
+Share the emitted `shareText` or paste it into Kaptic. The `feasible` link shows 314 USDC plus 30,000 tokens; the `refused` link shows a cash-cap refusal. Restart the fixture for new links with fresh proposals. This loopback-only fixture uses synthetic quotes and disables transaction creation, broadcast, and receipt verification. Use the live devnet setup below to test payment.
+
 ## Devnet Walkthrough
 
 The test suite verifies synthetic negotiation and settlement cases. The walkthrough below requires configured live providers and devnet wallets; device and browser signing have not yet been verified on Android.
