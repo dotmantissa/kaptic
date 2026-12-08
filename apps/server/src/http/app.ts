@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import { CoinGecko } from '../adapters/coingecko.js';
+import { openPostgres, openSqlite } from '../adapters/database.js';
 import { DevnetSettlement } from '../adapters/devnet.js';
 import { Jupiter } from '../adapters/jupiter.js';
 import { ProviderError } from '../adapters/provider.js';
@@ -18,7 +19,7 @@ import type { Settlement } from './settlement.js';
 
 export function createApp(config: Config, overrides: Partial<NegotiationDeps & { settlement: Settlement }> = {}) {
   const app = Fastify({ bodyLimit: 16_384, requestTimeout: 40_000, trustProxy: ['127.0.0.1', '::1'] });
-  const store = overrides.store ?? new Store(config.databasePath);
+  const store = overrides.store ?? new Store(config.databaseUrl ? openPostgres(config.databaseUrl) : openSqlite(config.databasePath));
   const devnet = new PinnedRpc(config.devnetRpc, 'devnet');
   const deps: NegotiationDeps = {
     store,
@@ -27,7 +28,8 @@ export function createApp(config: Config, overrides: Partial<NegotiationDeps & {
     devnet: overrides.devnet ?? devnet,
     now: overrides.now ?? Date.now,
   };
-  app.addHook('onClose', async () => { store.close(); });
+  app.addHook('onReady', async () => store.ready());
+  app.addHook('onClose', async () => store.close());
   app.addHook('onRequest', async (_request, reply) => {
     reply.headers({
       'cache-control': 'no-store',

@@ -17,7 +17,12 @@ function webUrl(value: string, field: string): URL {
 export function readConfig(env: NodeJS.ProcessEnv = process.env) {
   const port = Number(env.PORT ?? 3000);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error('Invalid PORT');
-  const publicUrl = webUrl(env.PUBLIC_ORIGIN ?? `http://localhost:${port}`, 'PUBLIC_ORIGIN');
+  const onVercel = env.VERCEL === '1';
+  const hostedDomain = env.VERCEL_ENV === 'production'
+    ? env.VERCEL_PROJECT_PRODUCTION_URL ?? env.VERCEL_URL : env.VERCEL_URL;
+  const origin = env.PUBLIC_ORIGIN ?? (onVercel && hostedDomain ? `https://${hostedDomain}` : undefined);
+  if (onVercel && !origin) throw new Error('A public HTTPS origin is required on Vercel');
+  const publicUrl = webUrl(origin ?? `http://localhost:${port}`, 'PUBLIC_ORIGIN');
   if (publicUrl.pathname !== '/' || publicUrl.search || publicUrl.hash) {
     throw new Error('PUBLIC_ORIGIN must not include a path, query, or fragment');
   }
@@ -25,10 +30,23 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
   if (apkUrl && (apkUrl.protocol !== 'https:' || !apkUrl.pathname.endsWith('.apk') || apkUrl.search || apkUrl.hash)) {
     throw new Error('APK_DOWNLOAD_URL must be a direct public HTTPS .apk URL');
   }
+  let databaseUrl: string | undefined;
+  if (env.DATABASE_URL) {
+    const url = URL.canParse(env.DATABASE_URL) ? new URL(env.DATABASE_URL) : null;
+    if (!url || !['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname || !url.pathname.slice(1) || url.hash) {
+      throw new Error('DATABASE_URL must be a PostgreSQL connection URL');
+    }
+    if (!loopbackHosts.has(url.hostname)) url.searchParams.set('sslmode', 'verify-full');
+    databaseUrl = url.href;
+  }
+  if (onVercel && (!databaseUrl || publicUrl.protocol !== 'https:')) {
+    throw new Error('Vercel requires a PostgreSQL DATABASE_URL and an HTTPS public origin');
+  }
   return {
     host: env.HOST ?? '127.0.0.1',
     port,
     publicOrigin: publicUrl.origin,
+    databaseUrl,
     databasePath: env.DATABASE_PATH || './data/kaptic.sqlite',
     coinGeckoKey: env.COINGECKO_PRO_API_KEY || undefined,
     jupiterKey: env.JUPITER_API_KEY || undefined,

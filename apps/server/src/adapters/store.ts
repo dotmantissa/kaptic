@@ -1,14 +1,14 @@
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import type { OfferTerms } from '../domain/offer.js';
 import type { Invoice, InvoiceState, InvoiceTerms, Receipt } from '../domain/payment.js';
 import type { IssuedTransaction } from '../domain/settlement.js';
 import type { Evaluation } from '../services/evaluate.js';
+import type { SqlDatabase, SqlSession } from './database.js';
 
 export type OfferRecord = { id: string; terms: OfferTerms; approvalHash: Uint8Array; createdAt: number };
 export type ProposalRecord = { id: string; offerId: string; payer: string; evaluation: Evaluation; createdAt: number };
 type InvoiceRow = { terms: string; state: InvoiceState; signature: string | null; receipt: string | null; review_reason: string | null };
+type OfferRow = { id: string; terms: string; approval_hash: Uint8Array; created_at: string | number };
+type ProposalRow = { id: string; offer_id: string; payer: string; evaluation: string; created_at: string | number };
 
 function decodeInvoice(row: InvoiceRow | undefined): Invoice | null {
   return row ? {
@@ -17,132 +17,109 @@ function decodeInvoice(row: InvoiceRow | undefined): Invoice | null {
   } : null;
 }
 
-export class Store {
-  readonly db: DatabaseSync;
+function decodeProposal(row: ProposalRow | undefined): ProposalRecord | null {
+  return row ? { id: row.id, offerId: row.offer_id, payer: row.payer,
+    evaluation: JSON.parse(row.evaluation) as Evaluation, createdAt: Number(row.created_at) } : null;
+}
 
-  constructor(path: string) {
-    if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    this.db = new DatabaseSync(path);
-    this.db.exec(`
-      PRAGMA foreign_keys = ON;
-      PRAGMA journal_mode = WAL;
-      PRAGMA busy_timeout = 5000;
-      CREATE TABLE IF NOT EXISTS offers (
-        id TEXT PRIMARY KEY, terms TEXT NOT NULL, approval_hash BLOB NOT NULL, created_at INTEGER NOT NULL
-      ) STRICT;
-      CREATE TABLE IF NOT EXISTS proposals (
-        id TEXT PRIMARY KEY, offer_id TEXT NOT NULL REFERENCES offers(id), payer TEXT NOT NULL,
-        evaluation TEXT NOT NULL, created_at INTEGER NOT NULL
-      ) STRICT;
-      CREATE INDEX IF NOT EXISTS proposals_offer_idx ON proposals (offer_id, created_at DESC);
-      CREATE TABLE IF NOT EXISTS invoices (
-        id TEXT PRIMARY KEY, offer_id TEXT NOT NULL UNIQUE REFERENCES offers(id),
-        proposal_id TEXT NOT NULL UNIQUE REFERENCES proposals(id), reference TEXT NOT NULL UNIQUE,
-        terms TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('ready', 'pending', 'paid', 'expired', 'needs_review')),
-        signature TEXT UNIQUE, receipt TEXT, review_reason TEXT
-      ) STRICT;
-      CREATE TABLE IF NOT EXISTS issued_transactions (
-        invoice_id TEXT PRIMARY KEY REFERENCES invoices(id), transaction_b64 TEXT NOT NULL, last_valid_height INTEGER NOT NULL
-      ) STRICT;
-      CREATE TABLE IF NOT EXISTS pending_transactions (
-        invoice_id TEXT PRIMARY KEY REFERENCES invoices(id), signed_b64 TEXT NOT NULL
-      ) STRICT;
-    `);
+export class StoreSession {
+  constructor(private readonly sql: SqlSession, private readonly proposalOrder: SqlDatabase['proposalOrder']) {}
+
+  async insertOffer(offer: OfferRecord) {
+    await this.sql.query('INSERT INTO offers (id, terms, approval_hash, created_at) VALUES ($1, $2, $3, $4)',
+      offer.id, JSON.stringify(offer.terms), offer.approvalHash, offer.createdAt);
   }
 
-  close() { this.db.close(); }
-
-  atomic<Result>(write: () => Result): Result {
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      const result = write();
-      this.db.exec('COMMIT');
-      return result;
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
+  async offer(id: string): Promise<OfferRecord | null> {
+    const [row] = await this.sql.query<OfferRow>('SELECT * FROM offers WHERE id = $1', id);
+    return row ? { id: row.id, terms: JSON.parse(row.terms) as OfferTerms,
+      approvalHash: row.approval_hash, createdAt: Number(row.created_at) } : null;
   }
 
-  insertOffer(offer: OfferRecord) {
-    this.db.prepare('INSERT INTO offers VALUES (?, ?, ?, ?)')
-      .run(offer.id, JSON.stringify(offer.terms), offer.approvalHash, offer.createdAt);
+  async insertProposal(proposal: ProposalRecord): Promise<boolean> {
+    const inserted = await this.sql.query(`
+      INSERT INTO proposals (id, offer_id, payer, evaluation, created_at) SELECT $1, $2, $3, $4, $5
+      WHERE NOT EXISTS (SELECT 1 FROM invoices WHERE offer_id = $2) RETURNING id
+    `, proposal.id, proposal.offerId, proposal.payer, JSON.stringify(proposal.evaluation), proposal.createdAt);
+    return inserted.length === 1;
   }
 
-  offer(id: string): OfferRecord | null {
-    const row = this.db.prepare('SELECT * FROM offers WHERE id = ?').get(id) as
-      { id: string; terms: string; approval_hash: Uint8Array; created_at: number } | undefined;
-    return row ? { id: row.id, terms: JSON.parse(row.terms) as OfferTerms, approvalHash: row.approval_hash, createdAt: row.created_at } : null;
+  async proposal(id: string): Promise<ProposalRecord | null> {
+    const [row] = await this.sql.query<ProposalRow>('SELECT * FROM proposals WHERE id = $1', id);
+    return decodeProposal(row);
   }
 
-  insertProposal(proposal: ProposalRecord): boolean {
-    const { changes } = this.db.prepare(`
-      INSERT INTO proposals SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM invoices WHERE offer_id = ?)
-    `).run(proposal.id, proposal.offerId, proposal.payer, JSON.stringify(proposal.evaluation), proposal.createdAt, proposal.offerId);
-    return changes === 1;
+  async latestProposal(offerId: string): Promise<ProposalRecord | null> {
+    const [row] = await this.sql.query<ProposalRow>(
+      `SELECT * FROM proposals WHERE offer_id = $1 ORDER BY created_at DESC, ${this.proposalOrder} DESC LIMIT 1`, offerId);
+    return decodeProposal(row);
   }
 
-  proposal(id: string): ProposalRecord | null {
-    const row = this.db.prepare('SELECT * FROM proposals WHERE id = ?').get(id) as
-      { id: string; offer_id: string; payer: string; evaluation: string; created_at: number } | undefined;
-    return row ? { id: row.id, offerId: row.offer_id, payer: row.payer, evaluation: JSON.parse(row.evaluation) as Evaluation, createdAt: row.created_at } : null;
+  async invoice(id: string): Promise<Invoice | null> {
+    const [row] = await this.sql.query<InvoiceRow>('SELECT * FROM invoices WHERE id = $1', id);
+    return decodeInvoice(row);
   }
 
-  latestProposal(offerId: string): ProposalRecord | null {
-    const row = this.db.prepare('SELECT id FROM proposals WHERE offer_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1')
-      .get(offerId) as { id: string } | undefined;
-    return row ? this.proposal(row.id) : null;
+  async offerInvoice(offerId: string): Promise<Invoice | null> {
+    const [row] = await this.sql.query<InvoiceRow>('SELECT * FROM invoices WHERE offer_id = $1', offerId);
+    return decodeInvoice(row);
   }
 
-  invoice(id: string): Invoice | null {
-    return decodeInvoice(this.db.prepare('SELECT * FROM invoices WHERE id = ?').get(id) as InvoiceRow | undefined);
+  async insertInvoice(terms: InvoiceTerms): Promise<Invoice> {
+    const [row] = await this.sql.query<InvoiceRow>(`
+      INSERT INTO invoices (id, offer_id, proposal_id, reference, terms, state)
+      VALUES ($1, $2, $3, $4, $5, 'ready') RETURNING *
+    `, terms.id, terms.offerId, terms.proposalId, terms.reference, JSON.stringify(terms));
+    return decodeInvoice(row)!;
   }
 
-  offerInvoice(offerId: string): Invoice | null {
-    return decodeInvoice(this.db.prepare('SELECT * FROM invoices WHERE offer_id = ?').get(offerId) as InvoiceRow | undefined);
+  async issued(id: string): Promise<IssuedTransaction | null> {
+    const [row] = await this.sql.query<{ transaction_b64: string; last_valid_height: string | number }>(
+      'SELECT transaction_b64, last_valid_height FROM issued_transactions WHERE invoice_id = $1', id);
+    return row ? { transaction: row.transaction_b64, lastValidBlockHeight: Number(row.last_valid_height) } : null;
   }
 
-  insertInvoice(terms: InvoiceTerms): Invoice {
-    this.db.prepare(`INSERT INTO invoices (id, offer_id, proposal_id, reference, terms, state) VALUES (?, ?, ?, ?, ?, 'ready')`)
-      .run(terms.id, terms.offerId, terms.proposalId, terms.reference, JSON.stringify(terms));
-    return this.invoice(terms.id)!;
+  async saveIssued(id: string, issued: IssuedTransaction) {
+    await this.sql.query(`
+      INSERT INTO issued_transactions (invoice_id, transaction_b64, last_valid_height) VALUES ($1, $2, $3)
+      ON CONFLICT (invoice_id) DO UPDATE SET transaction_b64 = excluded.transaction_b64, last_valid_height = excluded.last_valid_height
+    `, id, issued.transaction, issued.lastValidBlockHeight);
   }
 
-  issued(id: string): IssuedTransaction | null {
-    const row = this.db.prepare('SELECT transaction_b64, last_valid_height FROM issued_transactions WHERE invoice_id = ?').get(id) as
-      { transaction_b64: string; last_valid_height: number } | undefined;
-    return row ? { transaction: row.transaction_b64, lastValidBlockHeight: row.last_valid_height } : null;
-  }
-
-  saveIssued(id: string, issued: IssuedTransaction) {
-    this.db.prepare('INSERT OR REPLACE INTO issued_transactions VALUES (?, ?, ?)')
-      .run(id, issued.transaction, issued.lastValidBlockHeight);
-  }
-
-  signatureInvoice(signature: string): string | null {
-    const row = this.db.prepare('SELECT id FROM invoices WHERE signature = ?').get(signature) as { id: string } | undefined;
+  async signatureInvoice(signature: string): Promise<string | null> {
+    const [row] = await this.sql.query<{ id: string }>('SELECT id FROM invoices WHERE signature = $1', signature);
     return row?.id ?? null;
   }
 
-  markPending(id: string, signature: string, signed: string) {
-    const result = this.db.prepare(`UPDATE invoices SET state = 'pending', signature = ? WHERE id = ? AND state = 'ready'`).run(signature, id);
-    if (result.changes === 1) this.db.prepare('INSERT INTO pending_transactions VALUES (?, ?)').run(id, signed);
+  async markPending(id: string, signature: string, signed: string) {
+    const changed = await this.sql.query("UPDATE invoices SET state = 'pending', signature = $1 WHERE id = $2 AND state = 'ready' RETURNING id", signature, id);
+    if (changed.length === 1) await this.sql.query('INSERT INTO pending_transactions VALUES ($1, $2)', id, signed);
   }
 
-  signed(id: string): string | null {
-    const row = this.db.prepare('SELECT signed_b64 FROM pending_transactions WHERE invoice_id = ?').get(id) as { signed_b64: string } | undefined;
+  async signed(id: string): Promise<string | null> {
+    const [row] = await this.sql.query<{ signed_b64: string }>('SELECT signed_b64 FROM pending_transactions WHERE invoice_id = $1', id);
     return row?.signed_b64 ?? null;
   }
 
-  flagReview(id: string, reason: string) {
-    this.db.prepare(`UPDATE invoices SET state = CASE WHEN state = 'paid' THEN state ELSE 'needs_review' END, review_reason = ? WHERE id = ?`)
-      .run(reason, id);
-    this.db.prepare('DELETE FROM pending_transactions WHERE invoice_id = ?').run(id);
+  async flagReview(id: string, reason: string) {
+    await this.sql.query("UPDATE invoices SET state = CASE WHEN state = 'paid' THEN state ELSE 'needs_review' END, review_reason = $1 WHERE id = $2", reason, id);
+    await this.sql.query('DELETE FROM pending_transactions WHERE invoice_id = $1', id);
   }
 
-  credit(id: string, receipt: Receipt) {
-    this.db.prepare(`UPDATE invoices SET state = 'paid', signature = ?, receipt = ?, review_reason = NULL WHERE id = ? AND state <> 'paid'`)
-      .run(receipt.signature, JSON.stringify(receipt), id);
-    this.db.prepare('DELETE FROM pending_transactions WHERE invoice_id = ?').run(id);
+  async credit(id: string, receipt: Receipt) {
+    await this.sql.query("UPDATE invoices SET state = 'paid', signature = $1, receipt = $2, review_reason = NULL WHERE id = $3 AND state <> 'paid'",
+      receipt.signature, JSON.stringify(receipt), id);
+    await this.sql.query('DELETE FROM pending_transactions WHERE invoice_id = $1', id);
+  }
+}
+
+export class Store extends StoreSession {
+  constructor(private readonly database: SqlDatabase) { super(database, database.proposalOrder); }
+
+  ready() { return this.database.ready(); }
+  close() { return this.database.close(); }
+
+  atomic<Result>(write: (session: StoreSession) => Promise<Result>): Promise<Result> {
+    return this.database.atomic((sql) => write(new StoreSession(sql, this.database.proposalOrder)));
   }
 }

@@ -75,24 +75,24 @@ export async function registerNegotiation(app: FastifyInstance, config: Config, 
     const original = await normalizeOriginal(input.mint, input.quantity);
     const offerId = id();
     const approvalToken = randomBytes(32).toString('base64url');
-    store.insertOffer({ id: offerId, approvalHash: hash(approvalToken), createdAt: now(),
+    await store.insertOffer({ id: offerId, approvalHash: hash(approvalToken), createdAt: now(),
       terms: { ...original, cashFloorRaw, combinedTargetRaw, recipient } });
     return reply.code(201).send({ offerId, approvalToken, shareUrl: `${config.publicOrigin}/p/${offerId}` });
   });
 
   app.get('/offers/:id', async (request) => {
-    const offer = store.offer(idParam(request.params));
+    const offer = await store.offer(idParam(request.params));
     if (!offer) throw missing();
     const { cashFloorRaw, combinedTargetRaw, ...original } = offer.terms;
-    const invoice = store.offerInvoice(offer.id);
-    const proposal = invoice ? store.proposal(invoice.proposalId) : store.latestProposal(offer.id);
+    const invoice = await store.offerInvoice(offer.id);
+    const proposal = invoice ? await store.proposal(invoice.proposalId) : await store.latestProposal(offer.id);
     return { id: offer.id, original, proposal: publicProposal(proposal), invoice: invoice && invoiceView(invoice, now()) };
   });
 
   app.post('/offers/:id/proposals', quoteLimit, async (request, reply) => {
-    const offer = store.offer(idParam(request.params));
+    const offer = await store.offer(idParam(request.params));
     if (!offer) throw missing();
-    if (store.offerInvoice(offer.id)) throw frozen();
+    if (await store.offerInvoice(offer.id)) throw frozen();
     const input = fields(request.body, ['cashCap', 'tokenCap', 'payer']);
     const payer = wallet(input.payer);
     if (payer === offer.terms.recipient) throw new HttpError(422, 'same_wallet', 'Use a different devnet wallet for the payer.');
@@ -101,19 +101,19 @@ export async function registerNegotiation(app: FastifyInstance, config: Config, 
       tokenCapRaw: parseUnits(input.tokenCap, offer.terms.tokenDecimals).toString(),
     });
     const proposal: ProposalRecord = { id: id(), offerId: offer.id, payer, evaluation, createdAt: now() };
-    if (!store.insertProposal(proposal)) throw frozen();
+    if (!await store.atomic((session) => session.insertProposal(proposal))) throw frozen();
     return reply.code(201).send({ id: proposal.id, payer, ...evaluation });
   });
 
   app.post('/proposals/:id/approve', writeLimit, async (request) => {
-    const proposal = store.proposal(idParam(request.params));
-    const offer = proposal && store.offer(proposal.offerId);
+    const proposal = await store.proposal(idParam(request.params));
+    const offer = proposal && await store.offer(proposal.offerId);
     if (!proposal || !offer) throw missing();
     const capability = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.authorization ?? '')?.[1];
     if (!capability || !timingSafeEqual(hash(capability), offer.approvalHash)) {
       throw new HttpError(403, 'approval_required', 'Only the app that created the offer can approve it.');
     }
-    const existing = store.offerInvoice(offer.id);
+    const existing = await store.offerInvoice(offer.id);
     if (existing) {
       if (existing.proposalId !== proposal.id) throw frozen();
       return invoiceView(existing, now());
@@ -140,22 +140,22 @@ export async function registerNegotiation(app: FastifyInstance, config: Config, 
       { kind: 'usdc_test', mint: usdcMint, decimals: cashDecimals, amountRaw: selected.cashRaw },
       { kind: 'payout_test', mint: payoutMint, decimals: tokenDecimals, amountRaw: selected.tokenRaw },
     ];
-    return store.atomic(() => {
-      const concurrent = store.offerInvoice(offer.id);
+    return store.atomic(async (session) => {
+      const concurrent = await session.offerInvoice(offer.id);
       if (concurrent) {
         if (concurrent.proposalId !== proposal.id) throw frozen();
         return invoiceView(concurrent, now());
       }
       enforceFresh();
       const issuedAt = now();
-      return store.insertInvoice({ id: id(), reference: `kaptic:${id()}`, offerId: offer.id, proposalId, payer,
+      return session.insertInvoice({ id: id(), reference: `kaptic:${id()}`, offerId: offer.id, proposalId, payer,
         recipient: offer.terms.recipient, network: 'solana:devnet', legs: legs.filter(({ amountRaw }) => amountRaw !== '0'),
         pricing: { ...marketReview, selected }, issuedAt, expiresAt: issuedAt + 15 * 60_000 });
     });
   });
 
   app.get('/invoices/:id', async (request) => {
-    const invoice = store.invoice(idParam(request.params));
+    const invoice = await store.invoice(idParam(request.params));
     if (!invoice) throw missing();
     return invoiceView(invoice, now());
   });
