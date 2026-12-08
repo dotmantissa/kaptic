@@ -12,7 +12,7 @@ import { MarketEvaluation } from '../services/evaluate.js';
 import { HttpError } from './error.js';
 import { registerNegotiation } from './negotiation.js';
 import type { NegotiationDeps } from './negotiation.js';
-import { registerPayer } from './pages.js';
+import { registerLanding, registerPayer } from './pages.js';
 import { registerSettlement } from './settlement.js';
 import type { Settlement } from './settlement.js';
 
@@ -60,6 +60,7 @@ export function createApp(config: Config, overrides: Partial<NegotiationDeps & {
   });
 
   app.get('/healthz', async () => ({ status: 'ok' }));
+  registerLanding(app, config.apkDownloadUrl);
   registerPayer(app);
   app.register(async (api) => {
     await api.register(rateLimit, { global: false });

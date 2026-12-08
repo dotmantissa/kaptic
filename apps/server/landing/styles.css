@@ -1,0 +1,225 @@
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("/assets/landing/instrument-sans.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/assets/landing/instrument-serif-italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --canvas: #e8eee4;
+  --paper: #f8f8f0;
+  --night: #0b1518;
+  --panel: #112629;
+  --muted-day: #455b54;
+  --muted-night: #aac0b6;
+  --citron: #ddf47d;
+  --focus-day: #257061;
+  --sans: "Instrument Sans", system-ui, sans-serif;
+  --serif: "Instrument Serif", Georgia, serif;
+  --frame: clamp(.35rem, .56vw, .6rem);
+  background: var(--paper);
+  color: var(--night);
+  font-family: var(--sans);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body, h1, h2, p { margin: 0; }
+::selection { background: var(--citron); color: var(--night); }
+
+.hero {
+  display: grid;
+  grid-template: "coast copy" / minmax(0, 46fr) minmax(0, 54fr);
+  min-block-size: 100vh;
+  min-block-size: 100svh;
+  padding: var(--frame);
+  background: var(--canvas);
+}
+
+.copy {
+  grid-area: copy;
+  display: grid;
+  grid-template-rows: auto minmax(min-content, 1fr) auto;
+  justify-items: center;
+  text-align: center;
+  padding: clamp(1.5rem, 3.1vw, 3.25rem) clamp(1rem, 5vw, 5rem) 1.8rem;
+  background: var(--paper);
+  border-radius: 0 1.5rem 1.5rem 0;
+}
+
+.wordmark {
+  font-size: 1.95rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -.04em;
+}
+
+.pitch {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1.6rem;
+  padding-block: clamp(2.75rem, 5vw, 5rem);
+}
+
+h1 {
+  font-size: clamp(3.05rem, 4.5vw, 4.75rem);
+  font-weight: 600;
+  line-height: .98;
+  letter-spacing: -.04em;
+  text-wrap: balance;
+}
+
+h1 span, h1 em, .caption em { display: block; }
+h1 em, .caption em { font-family: var(--serif); font-weight: 400; letter-spacing: -.02em; }
+h1 em { font-size: 1.19em; line-height: 1.02; }
+
+.lede {
+  max-inline-size: 35ch;
+  font-size: clamp(1rem, 1.36vw, 1.2rem);
+  line-height: 1.5;
+  color: var(--muted-day);
+  text-wrap: pretty;
+}
+
+.download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .8rem;
+  min-block-size: 3.5rem;
+  max-inline-size: 100%;
+  padding: .45rem .5rem .45rem 1.2rem;
+  border: 1px solid var(--focus-day);
+  border-radius: 2rem;
+  background: var(--citron);
+  color: var(--night);
+  font-weight: 700;
+  text-decoration: none;
+  transition: transform 160ms ease-out;
+}
+
+.download:hover { transform: translateY(-2px); }
+.download:focus-visible { outline: 3px solid var(--focus-day); outline-offset: 4px; }
+.download svg {
+  flex: none;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  padding: .66rem;
+  border-radius: 50%;
+  color: var(--citron);
+  background: var(--night);
+}
+
+.download-unavailable { min-block-size: 3.5rem; display: grid; place-items: center; font-weight: 600; }
+.platform, .download-unavailable { color: var(--muted-day); font-size: .925rem; }
+
+.coast {
+  grid-area: coast;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-block-size: 40rem;
+  overflow: hidden;
+  border-radius: 1.5rem;
+  color: var(--paper);
+  background: var(--panel);
+}
+
+.coast-photo {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.example {
+  align-self: center;
+  justify-self: end;
+  inline-size: min(65%, 22.5rem);
+  margin: 1.75rem clamp(1.25rem, 3.1vw, 3.25rem) 1.25rem 0;
+}
+
+.example h2 {
+  inline-size: fit-content;
+  margin-block-end: .65rem;
+  padding: .4rem .7rem;
+  border-radius: 2rem;
+  background: var(--night);
+  font-size: .8rem;
+  font-weight: 600;
+}
+
+.payouts { display: grid; gap: .5rem; list-style: none; margin: 0; padding: 0; }
+.payout {
+  display: grid;
+  gap: .24rem;
+  min-inline-size: 0;
+  padding: .82rem 1rem;
+  border-radius: .9rem;
+  background: var(--panel);
+  color: var(--muted-night);
+  font-size: .875rem;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.payout .term { font-weight: 600; }
+.payout strong { color: var(--paper); font-size: clamp(1.15rem, 1.55vw, 1.45rem); font-weight: 700; }
+.original { margin-inline-end: 1rem; background: var(--panel); background: rgb(17 38 41 / 94%); }
+.minimum { margin-inline-start: 1rem; }
+.split, .split strong { background: var(--citron); color: var(--night); }
+
+.coast-footer {
+  display: grid;
+  justify-items: start;
+  gap: .65rem;
+  padding: 4.5rem clamp(1.25rem, 2.8vw, 2.75rem) 1.35rem;
+  background: linear-gradient(to top, rgb(11 21 24 / 91%), rgb(11 21 24 / 76%) calc(100% - 4rem), transparent);
+}
+
+.caption { font-size: clamp(2.6rem, 5.65vw, 5.2rem); font-weight: 600; letter-spacing: -.04em; line-height: .92; }
+.caption em { font-size: 1.1em; }
+.credit { font-size: .75rem; line-height: 1.35; color: var(--muted-night); }
+.credit a { color: inherit; text-underline-offset: .2em; }
+.credit a:focus-visible { outline: 2px solid var(--citron); outline-offset: 2px; }
+
+@media (max-width: 60rem) {
+  .hero { grid-template: "copy" "coast" / minmax(0, 1fr); }
+  .copy { border-radius: 1.5rem 1.5rem 0 0; padding-block: 1.45rem 1.55rem; }
+  .pitch { padding-block: 2.55rem; gap: 1.25rem; }
+  h1 { font-size: clamp(2.5rem, 9.5vw, 4.3rem); }
+  .coast { min-block-size: 42rem; }
+  .coast-photo { object-position: 50% 32%; }
+  .example { align-self: start; inline-size: min(60%, 24rem); }
+  .payout strong { font-size: clamp(1.2rem, 3vw, 1.45rem); }
+  .caption { font-size: clamp(2.6rem, 9vw, 4.8rem); }
+}
+
+@media (max-width: 34rem) {
+  .coast { min-block-size: 46.5rem; }
+  .coast-photo { object-position: 39% 32%; }
+  .example { inline-size: auto; justify-self: stretch; margin-block-start: 1.2rem; margin-inline: 1rem; }
+  .payouts { gap: .35rem; }
+  .payout { padding-block: .7rem; }
+  .original { margin-inline-end: .55rem; }
+  .minimum { margin-inline-start: .55rem; }
+  .split strong { font-size: clamp(1.12rem, 5.2vw, 1.35rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .download { transition: none; }
+  .download:hover { transform: none; }
+}

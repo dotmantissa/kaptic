@@ -2,6 +2,31 @@ import { readFile } from 'node:fs/promises';
 import type { FastifyInstance } from 'fastify';
 import { idParam } from './input.js';
 
+const landingRoot = new URL('../../landing/', import.meta.url);
+const landingAssets = {
+  'styles.css': 'text/css; charset=utf-8',
+  'instrument-sans.woff2': 'font/woff2',
+  'instrument-serif-italic.woff2': 'font/woff2',
+  'neist-point-960.webp': 'image/webp',
+  'neist-point-1920.webp': 'image/webp',
+};
+
+export function registerLanding(app: FastifyInstance, apkDownloadUrl?: string) {
+  app.get('/', async (_request, reply) => {
+    const html = await readFile(new URL('index.html', landingRoot), 'utf8');
+    const url = apkDownloadUrl?.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+    const page = url ? html.replace('<p class="download-unavailable">Android APK not published yet</p>', () => (
+      `<a class="download" href="${url}">Download Android APK <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>`
+    )) : html;
+    return reply.header('content-security-policy', "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+      .type('text/html; charset=utf-8').send(page);
+  });
+  for (const [asset, type] of Object.entries(landingAssets)) {
+    app.get(`/assets/landing/${asset}`, async (_request, reply) => reply
+      .header('cache-control', 'public, max-age=3600').type(type).send(await readFile(new URL(asset, landingRoot))));
+  }
+}
+
 export function registerPayer(app: FastifyInstance) {
   app.get('/p/:id', async (request, reply) => {
     idParam(request.params);
