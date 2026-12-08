@@ -1,0 +1,14 @@
+*
+!Dockerfile
+!package.json
+!package-lock.json
+!tsconfig.json
+!src/
+!src/**
+!payer/
+!payer/**
+!landing/
+!landing/**
+**/.env*
+**/*.keystore
+**/*.jks
