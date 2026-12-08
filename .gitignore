@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.DS_Store
+.impeccable/
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+*.keystore
+*.jks
+*.apk
+*.aab
